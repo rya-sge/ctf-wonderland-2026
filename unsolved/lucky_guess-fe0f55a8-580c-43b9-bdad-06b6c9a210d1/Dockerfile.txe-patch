@@ -1,0 +1,3 @@
+FROM aztecprotocol/aztec:3.0.0-devnet.5
+# Patch utilityGetRandomField to always return Fr(0) so the prover controls the randomness
+RUN sed -i 's/return Fr\.random();/return new Fr(0n);/' /usr/src/yarn-project/txe/dest/oracle/txe_oracle_top_level_context.js

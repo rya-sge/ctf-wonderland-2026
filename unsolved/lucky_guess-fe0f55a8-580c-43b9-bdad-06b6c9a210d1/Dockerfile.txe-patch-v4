@@ -1,0 +1,15 @@
+FROM aztecprotocol/aztec:4.2.0-nightly.20260401
+
+# Fix 1: Patch ALL getRandomField implementations to always return Fr(0)
+# Exploit: random() in private functions is an oracle the PROVER provides, not constrained
+# - txe_oracle_top_level_context.js: top-level TXE oracle
+# - utility_execution_oracle.js: base class for PrivateExecutionOracle (used for actual private fn execution)
+RUN sed -i 's/return Fr\.random();/return new Fr(0n);/' \
+    /usr/src/yarn-project/txe/dest/oracle/txe_oracle_top_level_context.js \
+    /usr/src/yarn-project/pxe/dest/contract_function_simulator/oracle/utility_execution_oracle.js
+
+# Fix 2: Patch path bug in TXE deploy - readdir returns filenames, need full path
+# The file uses ESM imports, 'join' is already imported from 'path'
+RUN sed -i 's/\[artifactPath\] = (await readdir(targetPath)).filter((file)=>file.endsWith(`-${contractFilename}.json`));/const [_fn] = (await readdir(targetPath)).filter((file)=>file.endsWith(`-${contractFilename}.json`)); artifactPath = join(targetPath, _fn);/' \
+    /usr/src/yarn-project/txe/dest/index.js && \
+    grep -c "join(targetPath, _fn)" /usr/src/yarn-project/txe/dest/index.js

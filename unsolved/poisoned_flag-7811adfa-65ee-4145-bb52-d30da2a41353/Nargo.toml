@@ -1,0 +1,6 @@
+[workspace]
+members = [
+    "poisoned_flag",
+    "poisoned_flag_exploit",
+    "poisoned_flag_test",
+]
