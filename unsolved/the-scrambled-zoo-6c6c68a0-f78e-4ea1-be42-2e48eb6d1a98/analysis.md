@@ -11,6 +11,17 @@
 Where:
 - `ZOOKEEPER = 0x040AFDe921Cd890635dC48B0a35E3925706c1BC7` (immutable hardcoded address)
 
+Relevant code:
+
+```solidity
+address public immutable ZOOKEEPER = 0x040AFDe921Cd890635dC48B0a35E3925706c1BC7;
+
+function solve() external {
+    if (msg.sender != ZOOKEEPER) revert OnlyZookeeper();
+    _solved = true;
+}
+```
+
 ## Signature Vulnerability Check
 No signature verification logic exists in this codebase.
 
@@ -37,4 +48,3 @@ Specifically, there are no uses of:
 - Treat this as an OSINT/clue puzzle, not a Solidity exploit.
 - Recover the zookeeper credential from challenge metadata/environment hint.
 - Send a transaction to `scrambledZoo.solve()` from that recovered account.
-

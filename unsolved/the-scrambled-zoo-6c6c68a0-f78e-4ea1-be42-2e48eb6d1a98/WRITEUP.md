@@ -135,3 +135,31 @@ Chain:         Mainnet fork @ block 24786349
 1. What exact file path holds the ZOOKEEPER private key?
 2. Was the ZOOKEEPER address specifically constructed as a CREATE2 target from a known deployer + small salt?
 3. What does "animals" encode — a file path, a salt, an initcode hash?
+
+---
+
+## Suggestion: Why the Earlier Script Likely Missed It
+
+The successful brute-force approach strongly suggests that the correct interpretation of the clue is:
+
+- the 12 animals are valid BIP39 words
+- the mnemonic is scrambled
+- "the very first key" refers to the first derived Ethereum account
+
+So the missing step in the earlier attempts was not the general idea of using animal words, but the exact search strategy.
+
+What the earlier script likely missed:
+
+- it did not brute-force all permutations of the 12 animal words
+- it may not have enforced the BIP39 checksum before derivation
+- it may not have derived the first Ethereum account at the standard path `m/44'/60'/0'/0/0`
+
+What should be done instead:
+
+1. Treat the 12 animals as a candidate 12-word BIP39 mnemonic.
+2. Try all permutations of those 12 words.
+3. Reject invalid permutations quickly using the BIP39 checksum.
+4. For each valid mnemonic, derive the first Ethereum key at `m/44'/60'/0'/0/0`.
+5. Compare the derived address against `ZOOKEEPER`.
+
+This is a much stronger reading of the challenge title and clue than the earlier generic "animal mnemonic" hypothesis. The important point is not just that animals matter, but that they form a scrambled mnemonic whose first derived key is the target address.

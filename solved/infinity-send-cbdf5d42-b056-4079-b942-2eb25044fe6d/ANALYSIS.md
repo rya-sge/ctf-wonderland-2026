@@ -2,6 +2,33 @@
 
 ## Core bug
 
+The important top-level challenge flow is:
+
+```solidity
+function sendMoney(bytes calldata data) external {
+    if (!validateCalldata(data)) revert Challenge__InvalidCalldata();
+
+    (uint256 v, uint256 n, uint256 t) = _preflight();
+
+    TOKEN.approve(MONEY_MOVES, STARTING_MONEY);
+    (bool resp,) = MONEY_MOVES.call(data);
+
+    _postcheck(resp, v, n, t);
+
+    TOKEN.resetBalance();
+}
+```
+
+And `_postcheck` marks the challenge as solved when the forwarded low-level call fails:
+
+```solidity
+if (!resp) {
+    solved = true;
+}
+```
+
+So the whole objective is to make calldata that passes validation but still causes `MONEY_MOVES.call(data)` to return `false`.
+
 `Challenge.validateCalldata()` manually parses ABI-encoded calldata but does not perform any ABI bounds checks on the two dynamic offsets:
 
 - `off1` for the recipient array
@@ -10,10 +37,35 @@
 It computes:
 
 ```solidity
+let cd := add(data.offset, 4)
+
+tokenAddress := calldataload(cd)
+
+let off1 := calldataload(add(cd, 0x20))
+let off2 := calldataload(add(cd, 0x40))
+totalAmount := calldataload(add(cd, 0x60))
+
 let arr1Pos := add(cd, off1)
-let arr2Pos := add(cd, off2)
 let arr1Len := calldataload(arr1Pos)
+
+let arr2Pos := add(cd, off2)
 let arr2Len := calldataload(arr2Pos)
+
+recipLen := arr1Len
+amtLen := arr2Len
+
+for { let i := 0 } lt(i, arr2Len) { i := add(i, 1) } {
+    sum := add(sum, calldataload(add(arr2Pos, mul(add(i, 1), 0x20))))
+}
+```
+
+and then applies:
+
+```solidity
+if (tokenAddress != address(TOKEN)) return false;
+if (recipLen != amtLen) return false;
+if (sum > STARTING_MONEY) return false;
+if (sum != totalAmount) return false;
 ```
 
 If either offset points past the end of calldata, `calldataload` returns `0` instead of reverting. That means the validator can be tricked into seeing:
@@ -57,7 +109,7 @@ Then:
 The challenge checks:
 
 ```solidity
-uint32(sig) ^ uint32(0xdeadbeef) == uint32(0x7e1ec59c)
+if (uint32(sig) ^ uint32(0xdeadbeef) != uint32(0x7e1ec59c)) return false;
 ```
 
 So the required selector is:
@@ -90,6 +142,16 @@ With that layout, the challenge reads both lengths from out-of-bounds calldata a
 `_validateSignature()` reuses the same unchecked offsets and lengths, then performs a `staticcall` to `MoneyMoves` with selector `0x4d88119a`, but it ignores the return value:
 
 ```solidity
+let off1 := calldataload(add(cd, 0x20))
+let off2 := calldataload(add(cd, 0x40))
+
+let arr1Pos := add(cd, off1)
+let arr1Len := calldataload(arr1Pos)
+let arr2Pos := add(cd, off2)
+let arr2Len := calldataload(arr2Pos)
+
+...
+
 pop(staticcall(...))
 ```
 

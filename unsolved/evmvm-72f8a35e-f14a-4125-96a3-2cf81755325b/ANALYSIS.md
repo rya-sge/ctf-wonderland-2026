@@ -43,6 +43,17 @@ The implementation intentionally includes several critical logic bugs and unsafe
   - `_copy` ignores VM memory base (`ds`) and copies between raw storage slots:
     - `sstore(add(q, i), sload(add(p, i)))`
   - No authorization/bounds check on `p`, `q`, or `r`.
+- Relevant code:
+
+```solidity
+function _copy() private {
+    (, bytes32 ds, uint256 len) = _memSlot();
+    (bytes32 p, bytes32 q, bytes32 r) = _pop3();
+    for (uint i = 0; i < uint(r); i++) {
+        assembly { sstore(add(q, i), sload(add(p, i))) }
+    }
+}
+```
 - Impact:
   - If attacker can control nonzero `r`, this becomes arbitrary storage read/write across the whole contract state.
   - Directly enables overwriting `owner` (slot 0), solving the challenge.
@@ -53,6 +64,17 @@ The implementation intentionally includes several critical logic bugs and unsafe
 - Location: `src/EVMVM.sol:133-135`.
 - Issue:
   - `OPCODE_DEALLOC` dispatches to `_alloc()` instead of `_dealloc()`.
+- Relevant code:
+
+```solidity
+} else if (input[ptr] == OPCODE_ALLOC) {
+    _alloc();
+} else if (input[ptr] == OPCODE_DEALLOC) {
+    _alloc();
+} else if (input[ptr] == OPCODE_READ) {
+    _read();
+}
+```
 - Impact:
   - Memory can be grown but not reduced through opcode `0x16`.
   - Breaks intended semantics and can amplify storage abuse risk by forcing large logical memory windows.
@@ -62,6 +84,15 @@ The implementation intentionally includes several critical logic bugs and unsafe
 - Issue:
   - Third pop is assigned to `v2` again; `v3` is never assigned.
   - Function returns `(v1, v2(last pop), v3(default zero))` instead of three popped values.
+- Relevant code:
+
+```solidity
+function _pop3() private returns (bytes32 v1, bytes32 v2, bytes32 v3) {
+    v1 = _pop();
+    v2 = _pop();
+    v2 = _pop();
+}
+```
 - Impact:
   - Corrupts opcode behavior depending on 3-operand pops.
   - In practice makes `_copy` length argument (`r`) zero, so copy loop does not execute.

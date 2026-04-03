@@ -26,6 +26,19 @@ The preview contains:
 - `directiveKind`
 - `keccak256(commandBytes)`
 
+Relevant code:
+
+```solidity
+function liquidate(bytes calldata directive, bytes calldata signature) external returns (uint256 payout) {
+    DirectivePreviewLib.DirectivePreview memory preview = DirectivePreviewLib.load(directive);
+    bytes32 digest = DirectivePreviewLib.digest(preview, address(this));
+
+    if (_recover(digest, signature) != keeperSigner) revert InvalidKeeperSignature();
+    ...
+    payout = venue.executeDirective(directive, borrower, player, seizedCollateral);
+}
+```
+
 ### 2. Preview parsing bug
 
 In [`src/DirectivePreviewLib.sol`](/home/ryan/Downloads/ctf/liquid-omens-7064e987-d8d7-4dba-9ecf-cb1235dad6aa/src/DirectivePreviewLib.sol#L21), `load()` ignores the ABI offset word for the `bytes` field:
@@ -104,6 +117,37 @@ During `executeDirective()`:
 - then the venue does `address(this).call(command)`
 
 So `settleLot()` passes `onlySelf` and `NoActiveLot` checks.
+
+Relevant code:
+
+```solidity
+function executeDirective(bytes calldata directive, address borrower, address beneficiary, uint256 collateralAmount)
+    external
+    returns (uint256 payout)
+{
+    ...
+    (uint256 directiveKind, bytes memory command) = abi.decode(directive, (uint256, bytes));
+    ...
+    activeBorrower = borrower;
+    activeBeneficiary = beneficiary;
+    activeCollateral = collateralAmount;
+
+    (bool success, bytes memory returndata) = address(this).call(command);
+    ...
+}
+
+function settleLot() external onlySelf returns (uint256 payout) {
+    if (activeBorrower == address(0)) revert NoActiveLot();
+
+    uint256 seizedCollateral = activeCollateral;
+    address beneficiary = activeBeneficiary;
+    payout = stagedQuote;
+    stagedQuote = 0;
+
+    collateralToken.transfer(BURN_ADDRESS, seizedCollateral);
+    quoteToken.transfer(beneficiary, payout);
+}
+```
 
 `settleLot()` then:
 

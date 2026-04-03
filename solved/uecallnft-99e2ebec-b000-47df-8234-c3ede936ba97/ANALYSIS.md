@@ -33,6 +33,28 @@ Issue:
 - The function performs `_recipient.call(...)` before burning the token.
 - `mintOwner(address _recipient)` is protected by `onlyOwner`, but `onlyOwner` accepts calls where `msg.sender == address(this)`.
 
+Relevant code:
+
+```solidity
+function sellNft(uint256 _id, address _recipient, bytes calldata _data) external hasSoldCheck {
+  if (address(this).balance < PRICE >> 2) revert ContractOutOfFunds();
+  (bool _success,) = _recipient.call{value: PRICE >> 2}(_data);
+  --uecsInCirculation;
+  _burn(_id);
+  if (!_success) revert CallFailure();
+}
+
+function mintOwner(address _recipient) external payable onlyOwner {
+  if (++uecsInCirculation > 10) revert TooManyInCirculation();
+  _safeMint(_recipient, ++id);
+}
+
+modifier onlyOwner() {
+  if (msg.sender != address(this)) revert OnlyOwner();
+  _;
+}
+```
+
 Impact:
 - Any caller can target any live token ID.
 - By setting `_recipient = address(this)` and `_data = abi.encodeCall(UECallNft.mintOwner, (player))`, the contract calls itself and successfully executes `mintOwner(player)`.
